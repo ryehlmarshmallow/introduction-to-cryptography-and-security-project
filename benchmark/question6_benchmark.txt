@@ -1,0 +1,57 @@
+Question 6 benchmark data -- ECDSA P-384 vs RSA-4096
+=========================================================
+Command: (cd starter-code/project2/src && uv run python question_6_code.py)
+Date: 2026-12-17T10:11:47+07:00
+Host: Linux 7.3.4-arch1-2 (AMD Ryzen 7 7735HS with Radeon Graphics)
+Python: 3.13.13; pycryptodome 3.20.0; timeout_decorator 0.5.0
+Message: "using cryptography correctly is very important" (49 bytes)
+ECDSA: NIST P-384 with SHA-384 (raw 96-byte r||s signature via PyCryptodome's default binary encoding; keys are DER-imported). RSA: 4096-bit PSS with SHA-256.
+
+1) Representative raw output (run 2 of 10)
+---------------------------------------------------------
+====================================================
+Testing ECDSA on message: "using cryptography correctly is very important"
+----------------------------------------------------
+ECDSA Key Generation Total Time: 1.70 ms
+ECDSA Signing Total Time: 2.89 ms
+ECDSA Verifying Total Time: 4.20 ms
+ECDSA Signature Byte Length 96
+====================================================
+====================================================
+Testing RSA on message: "using cryptography correctly is very important"
+----------------------------------------------------
+RSA Key Generation Total Time: 4836.62 ms
+RSA Signing Total Time: 7.97 ms
+RSA Verifying Total Time: 1.02 ms
+RSA Signature Byte Length 512
+====================================================
+
+2) Per-run timings (milliseconds; output of question_6_code.py)
+---------------------------------------------------------
+run  ECDSA_keygen  ECDSA_sign  ECDSA_verify  RSA4096_keygen  RSA4096_sign  RSA4096_verify
+---  ------------  ----------  ------------  --------------  ------------  --------------
+  1          2.42        3.97          4.47         1074.07         10.63            1.37
+  2          1.70        2.89          4.20         4836.62          7.97            1.02
+  3          1.75        3.03          3.43        14313.80          7.93            1.02
+  4          1.75        2.97          3.39         2513.04          7.96            1.01
+  5          1.71        3.00          3.34         4530.10          7.94            1.01
+  6          1.72        2.92          3.33          784.88          8.13            1.03
+  7          1.70        2.93          3.37         2238.78          7.99            1.01
+  8          1.68        2.91          3.35        10852.99          7.95            1.01
+  9          1.70        3.07          3.49         6241.37          7.98            1.02
+ 10          1.66        2.94          3.55         6166.36          8.02            1.04
+
+3) Summary statistics over 10 runs (milliseconds)
+---------------------------------------------------------
+Operation                             Mean    Median   Std dev       Min       Max
+----------------------------------------------------------------------------------
+ECDSA key generation (ms)             1.78      1.71      0.23      1.66      2.42
+ECDSA signing (ms)                    3.06      2.96      0.32      2.89      3.97
+ECDSA verification (ms)               3.59      3.41      0.40      3.33      4.47
+RSA-4096 key generation (ms)       5355.20   4683.36   4344.61    784.88  14313.80
+RSA-4096 signing (ms)                 8.25      7.97      0.84      7.93     10.63
+RSA-4096 verification (ms)            1.05      1.02      0.11      1.01      1.37
+
+Signature lengths: ECDSA P-384 (raw r||s) = 96 bytes in every run; RSA-4096 PSS = 512 bytes in every run.
+Notes: RSA-4096 key generation variance is large because prime search is randomized;
+ECDSA signing/verification times include DER key import and hashing inside lib.py.

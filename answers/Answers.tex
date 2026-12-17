@@ -1,0 +1,141 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T5,T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,top=1.9cm,bottom=1.9cm,left=2.0cm,right=2.0cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{needspace}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+\raggedbottom
+
+% Local Vietnamese encoding: the document default is T1 and only names/group
+% tokens are typeset through the T5 Latin Modern fonts.
+\newcommand{\vn}[1]{{\fontencoding{T5}\selectfont #1}}
+
+\newcommand{\qhead}[1]{%
+  \par\smallskip\noindent{\large\bfseries #1}\par\nobreak\vspace{0.15em}%
+}
+
+\setlist[itemize]{leftmargin=1.35em,itemsep=0.12em,topsep=0.15em,parsep=0em}
+\pagestyle{plain}
+
+\begin{document}
+
+\begin{center}
+{\small IT4010E --- Introduction to Cryptography and Security}\\[3pt]
+{\LARGE\bfseries Lab: End-to-End Encrypted Chat --- Answers}\\[6pt]
+{\normalsize Group 8 (\vn{ộ i i})}\\[1pt]
+\vn{Đào Minh Tâm}\quad\textbullet\quad\vn{Đinh Tuấn Minh}\quad\textbullet\quad\vn{Nguyễn Minh Hoàng}\\[1pt]
+{\small SoICT --- HUST}
+\end{center}
+
+\hrule
+\vspace{0.4em}
+
+% ---------------------------------------------------------------------------
+\qhead{Question 1 --- A DH ratchet step only every ten messages}
+
+\textbf{Yes.} Delaying the DH ratchet changes only how often fresh Diffie--Hellman entropy is mixed into the root key; it does not weaken the per-message encryption layer. Within an unratcheted epoch the sending chain evolves as
+\[
+mk_j = \mathrm{HMAC}(ck_j, c_1), \qquad ck_{j+1} = \mathrm{HMAC}(ck_j, c_2),
+\]
+so every message receives a distinct, pseudorandom key $mk_j$; the next chain key is one-way, and each used $mk_j$ is deleted immediately. Every message is then encrypted with AES-256-GCM under $mk_j$ and a fresh random 128-bit IV, with the complete header ($dh$, $N$, $PN$, and the escrow fields) passed as associated data. Since no message key is ever reused, the GCM nonce requirement holds, and under the standard PRF assumption for HMAC-SHA256 and IND-CPA security of AES-GCM the ciphertext is indistinguishable from an encryption of an equal-length message. The DH step every ten messages only replaces the root and chain keys with new ones derived via HKDF from a fresh DH secret; the ratchet public keys in the header do not allow a passive eavesdropper to compute that secret (CDH), and the certificate-authenticated initial root key rules out a man-in-the-middle. Hence the chat remains semantically secure against an eavesdropper under standard assumptions. The escrow fields $v_{\mathrm{gov}}=g^r$ and $c_{\mathrm{gov}}$ are intended for the government and do not reveal $mk$ to a passive party without the government private key. What the delayed schedule does weaken is forward secrecy and break-in recovery---a stolen unratcheted state can be useful for up to the next DH ratchet---but not passive confidentiality.
+
+% ---------------------------------------------------------------------------
+\qhead{Question 2 --- Never changing the DH keys}
+
+If the parties never change their DH keys, no fresh DH entropy enters the session. Skipping DH ratchet steps entirely leaves the root at its initial value; even if the same static root KDF were re-run, it would only ever see the same DH secret:
+\[
+rk_{i+1} = \mathrm{HKDF}\bigl(rk_i,\, \mathrm{DH}(d_A,d_B)\bigr),
+\]
+with no fresh entropy entering the root. Our implementation stops ratcheting once a peer key repeats, so the root stays frozen; the conclusion is unchanged. In the lab the initial root $rk_0 = g^{s_A s_B}$ also comes from the static certificate keys, so the protocol is only a symmetric KDF chain under a long-lived secret.
+
+\emph{Forward secrecy is lost} in the strong sense required by the lab. An adversary who later obtains the current keys---including the static DH private key and the certificate key---can recover $rk_0$, recompute the fixed DH inputs, and replay the root and chain derivations from the public headers, thereby recovering old message keys, including the locker code from earlier messages. A narrower qualification remains: if the adversary obtains only a current chain key after it has advanced, HMAC one-wayness and deletion of used message keys still hide earlier messages on that directional chain. Thus the symmetric ratchet gives some local backward protection, but not conversation-wide forward secrecy, because the long-lived DH key underneath all epochs is never replaced or erased.
+
+\emph{Break-in recovery fails outright.} Recovery requires the parties to inject a new DH secret that the adversary does not know, so that the next root key is unpredictable from the stolen state. With fixed DH keys this never happens: an adversary holding the current root and the static private keys can compute $\mathrm{DH}(d_A,d_B)$ and follow every future root ratchet, chain key, and message key indefinitely. An honest exchange does not force it out, even if it misses messages. The compromise is therefore permanent (until keys are replaced out of band).
+
+% ---------------------------------------------------------------------------
+\Needspace{7\baselineskip}
+\qhead{Question 3 --- Longest sending chains in the conversation}
+
+\textbf{Alice's longest sending chain has length 2; Bob's longest sending chain has length 1.} A \emph{sending chain} is a maximal run of messages sent under one DH ratchet public key. It ends when the sender receives a new ratchet public key from the peer and performs a DH ratchet step, which rotates the sender's own ratchet key pair and starts a new sending chain. Let $A_i$ and $B_i$ denote the ratchet public keys contributed by Alice and Bob. The first sender Alice creates $A_0$ during session setup; the responder Bob uses his certificate key pair as his initial ratchet key and then creates $B_0$.
+
+\begin{center}
+\small
+\begin{tabular}{@{}clclcc@{}}
+\toprule
+No. & Sender & $dh$ in header & Chain ID & $N$ & $PN$ \\
+\midrule
+1 & Alice & $A_0$ & Alice 1 & 0 & 0 \\
+2 & Alice & $A_0$ & Alice 1 & 1 & 0 \\
+3 & Bob   & $B_0$ & Bob 1   & 0 & 0 \\
+4 & Alice & $A_1$ & Alice 2 & 0 & 2 \\
+5 & Bob   & $B_1$ & Bob 2   & 0 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Messages 1 and 2 are both sent by Alice before she receives any new DH ratchet key from Bob, so they share her initial sending chain ($dh=A_0$, $N=0,1$): its length is 2. Bob receives messages 1 and 2, performs his DH ratchet, and sends message 3 in his first sending chain ($dh=B_0$); that chain contains only message 3. After Alice receives message 3, she performs a DH ratchet, generates $A_1$, and sends message 4 in a new chain of length 1. Bob receives message 4 carrying $A_1$; because this is a new ratchet public key, Bob ratchets again before sending message 5, using a fresh $B_1$ and a new sending chain. Hence Bob's messages 3 and 5 lie in different sending chains, each of length 1. Counting Bob's chain as 2 by merging messages 3 and 5 would ignore the DH ratchet boundary forced by Alice's message 4.
+
+% ---------------------------------------------------------------------------
+\qhead{Question 4 --- Key compromise just before Alice sends message 4}
+
+The property is \emph{forward secrecy}: a compromise of Alice's current keys must not reveal the plaintext of messages already sent or received, in particular the locker code in message 3. In the lab's threat model Mallory obtains key material and recorded ciphertexts, not an already-decrypted plaintext chat log.
+
+On receiving message 3, Alice performs her DH ratchet: using her old ratchet key pair $A_0$ with Bob's $B_0$ she derives the receiving chain, then generates a fresh ratchet key pair $A_1$ and uses $\mathrm{DH}(A_1,B_0)$ to derive a new root key and sending chain; the old root key, the old sending chain, and $A_0$ are overwritten (the receiving chain is newly derived). She decrypts message 3 with the one-time key $mk_3$ derived from the new receiving chain, deletes $mk_3$, and her stored receiving-chain key advances to its one-way HMAC successor. Thus the session state Mallory steals just before message 4 contains the new root, $A_1$, and the advanced chain keys, along with Alice's long-term certificate key. From that state she cannot recompute the earlier root or chain keys (HKDF and HMAC are one-way), cannot recover $mk_3$ (it is gone and its chain predecessor is not stored), and cannot decrypt the recorded ciphertext of message 3. The certificate key alone does not help: reaching the message-3 chain would also require the erased ratchet key $A_0$ and the old root and chain keys, and the KDFs cannot be inverted.
+
+This is forward secrecy, not break-in recovery. Forward secrecy protects the past; messages sent after the theft are the concern of break-in recovery and may be exposed until a fresh DH private key unknown to Mallory is introduced. The locker code itself is already protected by erased keys and the DH ratchet boundary.
+
+% ---------------------------------------------------------------------------
+\qhead{Question 5 --- Government access: effectiveness and risks}
+
+One reason the government access may not work well against criminals is that it is an application-level, cooperative mechanism: it only sees messages sent by a client that faithfully includes $v_{\mathrm{gov}}$ and $c_{\mathrm{gov}}$. Criminals can use their own client, a standard end-to-end-encrypted messenger without escrow, custom software, or an out-of-band channel and simply omit the escrow fields. Since the escrow copy is created by the sender's client, one non-compliant sender is enough to withhold $mk$; the compliant receiver cannot force it to be sent. It also covers only messages sent in this app at sending time, not stored plaintext, pre-shared secrets, or steganographic channels.
+
+\Needspace{6\baselineskip}
+For ordinary users, the main risks are:
+\begin{itemize}
+\item \textbf{Mass surveillance instead of targeted access.} Every message carries an escrow copy, so the holder of the government private key can decrypt all conversations, not merely those covered by a warrant. End-to-end encryption becomes government-readable for everyone, including for sensitive medical, financial, journalistic, and personal communications.
+\item \textbf{Single point of compromise.} The government private key, the certificate authority, and any retention database become high-value targets; a leak, insider abuse, or legal compulsion exposes all recorded traffic, including past messages, because the escrow ciphertexts are stored alongside the messages.
+\item \textbf{Abuse, scope creep, and chilling effects.} A capability created for one purpose can be repurposed; weak oversight can deter political speech, journalism, and whistleblowing and expose vulnerable users. A mandated backdoor also adds key-management complexity and attack surface while pushing sophisticated users to unescrowed tools and leaving ordinary users exposed.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\qhead{Question 6 --- ECDSA P-384 versus RSA-4096}
+
+The measurements were produced by the provided \texttt{question\_6\_code.py} on an AMD Ryzen 7 7735HS running Linux, Python 3.13.13, and PyCryptodome 3.20.0, with ten runs per algorithm on the 49-byte message ``using cryptography correctly is very important''. ECDSA uses NIST P-384 with SHA-384 and produces a raw $r\Vert s$ signature (48 bytes for $r$ and 48 for $s$; PyCryptodome's binary encoding), while RSA uses 4096-bit PSS with SHA-256. Table~\ref{tab:q6} reports the measurements.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{Measured over ten runs. Times are in milliseconds and cells show mean (median; min--max); signature lengths are in bytes. ECDSA signing/verification timings include DER key import and hashing in \texttt{lib.py}; RSA uses preloaded keys, hashes inside the signing block, and reuses that hash for verification.}
+\label{tab:q6}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Operation & ECDSA P-384 (SHA-384) & RSA-4096 PSS (SHA-256) \\
+\midrule
+Key generation (ms) & 1.78 (1.71; 1.66--2.42) & 5355.20 (4683.36; 784.88--14313.80) \\
+Signing (ms) & 3.06 (2.96; 2.89--3.97) & 8.25 (7.97; 7.93--10.63) \\
+Verification (ms) & 3.59 (3.41; 3.33--4.47) & 1.05 (1.02; 1.01--1.37) \\
+Signature length (B) & 96 (raw $r\Vert s$) & 512 (PSS) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Key generation.} ECDSA is roughly three orders of magnitude faster: 1.78 ms versus 5355.20 ms, a factor of about 3000. RSA key generation must search for two large random primes, and the number of primality tests varies from run to run; the distribution is therefore highly variable and right-skewed. Here its standard deviation is 4344.61 ms, median 4683.36 ms, and range 784.88--14313.80 ms, so the mean is sensitive to a few slow runs and the median is more stable. ECDSA key generation is a few P-384 operations and is fast and stable (standard deviation 0.23 ms).
+
+\textbf{Signing.} ECDSA is faster here as well: 3.06 ms versus 8.25 ms, about 2.7 times faster. Part of the measured ECDSA cost is wrapper overhead: the timed helper imports a DER private key and hashes with SHA-384, whereas RSA uses preloaded keys and hashes inside its signing block. Even so, ECDSA is clearly faster here.
+
+\textbf{Verification.} RSA is faster here: 1.05 ms versus 3.59 ms for ECDSA, about 3.4 times faster. RSA verification is a public-key operation with a small exponent, whereas ECDSA verification requires two P-384 scalar multiplications (and the wrapper overhead), so RSA's longer signature can still verify faster.
+
+\textbf{Signature length.} The ECDSA signature is 96 bytes (raw $r\Vert s$) versus 512 bytes for RSA-4096 PSS, about 5.3 times smaller. Overall, ECDSA wins on key generation, signing time in this setup, and signature size, while RSA-4096 wins on verification; ECDSA suits mobile and bandwidth-limited settings, whereas RSA may suit applications dominated by many verifications but pays a large key-generation and bandwidth cost. These are ten-run microbenchmarks on one Python implementation.
+
+\end{document}

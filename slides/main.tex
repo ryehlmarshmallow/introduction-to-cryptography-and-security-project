@@ -1,0 +1,468 @@
+%% =====================================================================
+%%  IT4010E -- End-to-End Encrypted Chat / Double Ratchet
+%%  Group 8 (o i i) -- SoICT, Hanoi University of Science and Technology
+%%
+%%  Build with pdfLaTeX (3 passes for remember-picture overlays):
+%%      pdflatex -interaction=nonstopmode main.tex
+%%      pdflatex -interaction=nonstopmode main.tex
+%%      pdflatex -interaction=nonstopmode main.tex
+%%
+%%  Adapted from beamer_template_hd/ (blue, 16:9, thin bar, full footer).
+%%  Only the assets actually used live in slides/images/.
+%% =====================================================================
+\documentclass[t, aspectratio=169]{beamer}
+
+%% T5 is scoped to \vn{...}; T1 (last) stays the document encoding.
+\usepackage[T5,T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsthm,amsmath,amssymb}
+\usepackage{booktabs}
+
+%% Layout hooks (must precede the theme).
+\def\slideContentLeftMargin{0.5cm}
+\def\slideContentRightMargin{1cm}
+\def\hustHeaderHeight{1cm}
+\usepackage[blue, 169]{beamerthemeHUST}
+\usetikzlibrary{arrows.meta, positioning, calc, shapes.geometric}
+
+%% Cover tuning.
+\renewcommand{\titlePageTitleX}{-0.6cm}
+\renewcommand{\titlePageTitleY}{-0.3cm}
+\renewcommand{\hustTitleSize}{\LARGE}
+\renewcommand{\hustTitleAlign}{\alignLeft}
+\renewcommand{\hustSubtitleAlign}{\alignLeft}
+\renewcommand{\hustAuthorAlign}{\alignLeft}
+\renewcommand{\hustInstAlign}{\alignLeft}
+\renewcommand{\hustAuthorLabel}{Group 8 (\vn{ộ i i})}
+
+\title{End-to-End Encrypted Chat}
+\subtitle{Double Ratchet}
+\author{\texorpdfstring{%
+	\vn{Đào Minh Tâm} \quad|\quad \vn{Đinh Tuấn Minh} \quad|\quad \vn{Nguyễn Minh Hoàng}%
+}{Dao Minh Tam | Dinh Tuan Minh | Nguyen Minh Hoang}}
+\institute{IT4010E -- Introduction to Cryptography and Security \\
+	SoICT -- Hanoi University of Science and Technology}
+
+%% ---------- Small visual vocabulary ---------------------------------------
+\tikzset{
+	box/.style={draw=hustblueband!70, fill=blue!5, rounded corners=2pt,
+		align=center, font=\scriptsize, inner sep=4pt},
+	dbox/.style={draw=hustblueband, fill=hustblueband, text=white,
+		rounded corners=2pt, align=center, font=\scriptsize, inner sep=4pt},
+	abox/.style={draw=hustaccent, fill=red!5, rounded corners=2pt,
+		align=center, font=\scriptsize, inner sep=4pt},
+	key/.style={draw=hustprimary, thick, fill=blue!12, rounded corners=2pt,
+		align=center, font=\scriptsize, inner sep=3pt},
+	card/.style={draw=hustprimary!60, fill=blue!4, rounded corners=3pt,
+		align=left, font=\scriptsize, inner sep=6pt},
+	arr/.style={->, >=Latex, thick, draw=hustprimary},
+	lbl/.style={font=\scriptsize, align=center},
+	dead/.style={draw=hustaccent, thick}
+}
+\newcommand{\hl}[1]{{\color{hustprimary}\textbf{#1}}}
+\newcommand{\src}[1]{{\scriptsize\textcolor{black!60}{#1}}}
+
+\begin{document}
+
+%% ---------------------------------------------------------------- 01 -----
+\husttitlepage
+\resetPageCount
+\showPageNumber
+\useStyleFull
+\useThinBar
+
+%% ---------------------------------------------------------------- 02 -----
+\begin{frame}{Problem \& Threat Model}
+	\begin{columns}[T]
+		\column{0.48\textwidth}
+		\hl{What E2EE must guarantee}
+		\begin{itemize}
+			\item \textbf{End-to-end confidentiality:} only the two peers derive message keys.
+			\item \textbf{Forward secrecy (FS):} stealing current keys must not reveal past messages.
+			\item \textbf{Break-in recovery / PCS:} after one unobserved exchange, the intruder is locked out again.
+			\item \textbf{Integrity:} any change to a header or ciphertext must fail authentication.
+		\end{itemize}
+		\column{0.49\textwidth}
+		\hl{Adversary and lab constraints}
+		\begin{itemize}
+			\item Reads every ciphertext; may tamper with headers, reorder or drop messages.
+			\item May compromise a device, so each key must have a short lifetime.
+			\item Mandated \alert{government key escrow}: a copy of every message key is available to the authority.
+			\item Only primitives from \texttt{lib.py}; storage must not grow with the number of messages.
+		\end{itemize}
+	\end{columns}
+	\vspace{0.15em}
+	\noindent\begin{tikzpicture}[baseline=(current bounding box.south)]
+		\node[abox, anchor=south] at (0,0)
+			{\mbox{\textbf{Design answer:} HMAC ratchet for FS $+$ DH ratchet for recovery; delete every used key.}};
+	\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------- 03 -----
+\begin{frame}{Cryptographic Building Blocks \& PKI}
+	\begin{tikzpicture}[x=1cm,y=1cm]
+		\node[card, text width=6.1cm, anchor=north west] at (0.0,5.0) {
+			\textbf{ECDSA P-384} -- CA signs $\mathrm{str}(\text{cert})$; peer verifies with the CA key.\\
+			\textbf{ECDH / ElGamal P-384} -- $g^{xy}$ for $rk_0$, ratchet steps and escrow.\\
+			\textbf{HKDF-SHA256} -- mixes a DH output into the root key.
+		};
+		\node[card, text width=6.1cm, anchor=north west] at (7.1,5.0) {
+			\textbf{HMAC-SHA256} -- distinct constants derive $mk$ and the next $ck$.\\
+			\textbf{AES-256-GCM} -- encrypts messages; $\mathrm{str}(\text{header})$ is the AAD.\\
+			\textbf{gen\_random\_salt} -- a fresh 16-byte IV for every encryption.
+		};
+		\node[lbl, anchor=north west] at (0.0,2.25) {\hl{Certificate flow}};
+		\node[box, text width=2.2cm] (ca) at (0.6,1.0) {CA signing\\key};
+		\node[key, text width=3.5cm] (cert) at (4.4,1.0) {certificate\\\{username, pubkey\}};
+		\node[box, text width=3.0cm] (peer) at (8.5,1.0) {peer verifies\\CA signature};
+		\node[box, text width=3.0cm] (store) at (12.0,1.0) {store certificate\\if valid};
+		\draw[arr] (1.8,1.0) -- (2.55,1.0) node[lbl,midway,above] {sign};
+		\draw[arr] (6.25,1.0) -- (6.9,1.0) node[lbl,midway,below] {send};
+		\draw[arr] (10.1,1.0) -- (10.4,1.0);
+		\node[lbl] at (6.7,0.05) {Source: \texttt{lib.py}; no direct PyCryptodome calls in \texttt{messenger.py}.};
+	\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------- 04 -----
+\begin{frame}{Session Setup: From Certificates to rk0}
+	\begin{tikzpicture}[x=1cm,y=1cm]
+		\node[box, text width=3.7cm] (alice) at (1.7,5.0) {Alice certificate key\\$(s_A,\ g^{s_A})$};
+		\node[box, text width=3.7cm] (bob) at (12.0,5.0) {Bob certificate key\\$(s_B,\ g^{s_B})$};
+		\node[dbox, text width=5.0cm] (rk0) at (6.85,5.0) {$rk_0=\mathrm{DH}(s_A,g^{s_B})=g^{s_A s_B}$};
+		\draw[arr] (3.55,5.0) -- (4.3,5.0);
+		\draw[arr] (10.15,5.0) -- (9.4,5.0);
+
+		\node[card, text width=6.1cm] (ini) at (3.1,2.65) {
+			\textbf{Initiator (first sender):}\\
+			generate fresh $(a,g^a)$;\\
+			$\mathrm{DH}(a,g^{s_B})=g^{a s_B}$;\\
+			$(rk_1,ck_S^A)=\mathrm{HKDF}(rk_0,g^{a s_B})$;\\
+			header field \texttt{dh} $=g^a$.
+		};
+		\node[card, text width=6.1cm] (res) at (10.8,2.65) {
+			\textbf{Responder (first receiver):}\\
+			first ratchet pair \emph{is} the certificate key $(s_B,g^{s_B})$;\\
+			on $g^a$: $\mathrm{DH}(s_B,g^a)=g^{a s_B}$;\\
+			$(rk_1,ck_R^B)=\mathrm{HKDF}(rk_0,g^{a s_B})$;\\
+			then a fresh pair for its sending chain.
+		};
+		\draw[arr] (6.85,4.5) .. controls (6.85,3.9) and (3.1,4.0) .. (3.1,3.8);
+		\draw[arr] (6.85,4.5) .. controls (6.85,3.9) and (10.8,4.0) .. (10.8,3.8);
+		\node[lbl, text width=12.8cm, align=center] at (6.85,0.8)
+			{Both peers derive the same $rk_0$ and first chain key. Only the initiator starts with a fresh ratchet key (Signal spec \S 3.3).};
+	\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------- 05 -----
+\begin{frame}{The Double Ratchet in Motion}
+	\begin{tikzpicture}[x=1cm,y=1cm]
+		%% root chain
+		\node[box] (dh) at (1.0,5.0) {new DH output\\$g^{d_A d_B}$};
+		\node[key] (rk) at (3.6,5.0) {$rk_i$};
+		\node[dbox] (hk) at (6.0,5.0) {HKDF-SHA256};
+		\node[key] (rk2) at (8.7,5.0) {$rk_{i+1}$};
+		\draw[arr] (2.05,5.0) -- (2.55,5.0);
+		\draw[arr] (4.35,5.0) -- (4.95,5.0);
+		\draw[arr] (7.25,5.0) -- (7.75,5.0);
+		\node[lbl, text width=3.4cm] at (11.7,5.0) {a new peer ratchet key changes the DH output};
+
+		%% sending chain
+		\node[lbl, anchor=east] at (0.0,2.9) {send};
+		\node[key] (cs) at (1.9,2.9) {$ck_S^{j}$};
+		\node[box] (mk1) at (5.1,2.9) {$mk_j$};
+		\node[key] (cs2) at (8.3,2.9) {$ck_S^{j+1}$};
+		\node[box] (mk2) at (11.2,2.9) {$mk_{j+1}$};
+		\draw[arr] (2.8,2.9) -- (4.2,2.9) node[lbl,midway,above=4pt] {HMAC($c_1$)};
+		\draw[arr] (6.0,2.9) -- (7.4,2.9) node[lbl,midway,above=4pt] {HMAC($c_2$)};
+		\draw[arr] (9.2,2.9) -- (10.3,2.9) node[lbl,midway,above=4pt] {HMAC($c_1$)};
+
+		%% receiving chain
+		\node[lbl, anchor=east] at (0.0,1.1) {recv};
+		\node[key] (cr) at (1.9,1.1) {$ck_R^{k}$};
+		\node[box] (mkr) at (5.1,1.1) {$mk_k$};
+		\node[key] (cr2) at (8.3,1.1) {$ck_R^{k+1}$};
+		\draw[arr] (2.8,1.1) -- (4.2,1.1) node[lbl,midway,above=4pt] {HMAC($c_1$)};
+		\draw[arr] (6.0,1.1) -- (7.4,1.1) node[lbl,midway,above=4pt] {HMAC($c_2$)};
+
+		%% two branch arrows routed around the chains
+		\draw[arr] (5.6,4.45) -- (5.6,3.95) -| (1.9,3.35);
+		\draw[draw=hustprimary, thick] (6.4,4.45) -- (6.4,3.6) -| (0.45,3.6) -- (0.45,1.1);
+		\draw[arr] (0.45,1.1) -- (1.15,1.1);
+		\node[abox, text width=3.5cm] at (11.2,1.15) {one $mk$ per message: AES-256-GCM, then delete $mk$ and the old $ck$};
+		\draw[dead] (4.65,2.6) -- (5.55,3.2);
+		\draw[dead] (4.65,0.8) -- (5.55,1.4);
+	\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------- 06 -----
+\begin{frame}{A DH Ratchet Step, Key by Key}
+	\begin{columns}[T]
+		\column{0.58\textwidth}
+		\begin{tikzpicture}[x=1cm,y=1cm]
+			\node[abox, text width=7.5cm] (in) at (0,5.0) {incoming \texttt{dh} $=g^{d_B'}$ $\neq$ stored $dhr\_public$};
+			\node[key, text width=7.5cm] (s0) at (0,3.9) {1. skip old receiving chain up to \texttt{PN}; $pn \leftarrow ns$, $ns\leftarrow 0$};
+			\node[key, text width=7.5cm] (s1) at (0,2.8) {2. $\mathrm{HKDF}\big(rk,\mathrm{DH}(d_A,g^{d_B'})\big)\rightarrow (rk',ck_R)$, $nr\leftarrow 0$};
+			\node[key, text width=7.5cm] (s2) at (0,1.7) {3. fresh $(d_A',g^{d_A'})$; $\mathrm{HKDF}\big(rk',\mathrm{DH}(d_A',g^{d_B'})\big)\rightarrow(rk'',ck_S)$};
+			\node[box, text width=7.5cm] (s3) at (0,0.6) {4. erase old $rk$, old $d_A$, old chain keys; advertise $g^{d_A'}$};
+			\foreach \y in {4.45,3.35,2.25,1.15}{\draw[arr] (0,\y) -- (0,\y-0.3);}
+		\end{tikzpicture}
+		\column{0.40\textwidth}
+		\hl{Why the step heals a compromise}
+		\begin{itemize}
+			\item The first HKDF opens a \textbf{receiving} chain from the old local key and the new peer key.
+			\item The second HKDF opens a \textbf{sending} chain from a brand-new local key pair.
+			\item An attacker without the fresh private key cannot follow either new chain.
+			\item Old $rk$ and chain keys are overwritten, not archived.
+		\end{itemize}
+	\end{columns}
+\end{frame}
+
+%% ---------------------------------------------------------------- 07 -----
+\begin{frame}{Message Format, AEAD \& AAD}
+	\begin{tikzpicture}[x=1cm,y=1cm]
+		\node[abox, text width=5.1cm] (hdr) at (2.85,3.1) {
+			\textbf{header}\\[2pt]
+			\texttt{dh} \quad sender ratchet public key\\
+			\texttt{N} \quad message number in this chain\\
+			\texttt{PN} \quad length of previous chain\\
+			\texttt{receiver\_iv} \quad fresh IV\\
+			\texttt{v\_gov}, \texttt{c\_gov}, \texttt{iv\_gov} \quad escrow fields
+		};
+		\node[box, text width=4.2cm] (mk) at (9.3,4.35) {$mk$ from\\sending chain};
+		\node[box, text width=4.2cm] (aad) at (9.3,3.05) {AAD $=$\\$\mathrm{str}(\text{header})$};
+		\node[dbox, text width=4.2cm] (gcm) at (9.3,1.75) {AES-256-GCM\\encrypt};
+		\node[key, text width=4.2cm] (ct) at (9.3,0.5) {ciphertext $+$ tag\\(fresh $receiver\_iv$)};
+		\draw[arr] (5.5,3.75) -- (7.1,3.25);
+		\draw[arr] (9.3,3.75) -- (9.3,2.25);
+		\draw[arr] (9.3,2.5) -- (9.3,2.05);
+		\draw[arr] (9.3,1.4) -- (9.3,0.9);
+		\node[lbl,text width=5.2cm] at (2.6,0.65) {\textbf{Integrity:} changing any header field changes the AAD, so GCM authentication fails.};
+	\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------- 08 -----
+\begin{frame}{Government Key Escrow: Who Can Read What?}
+	\begin{tikzpicture}[x=1cm,y=1cm]
+		\node[box, text width=2.6cm] (r) at (0.9,4.85) {fresh $(r,g^r)$\\per message};
+		\node[box, text width=2.8cm] (dh) at (4.4,4.85) {$\mathrm{DH}(r,g^{d_G})$\\$=g^{rd_G}$};
+		\node[box, text width=2.7cm] (k) at (8.0,4.85) {$k_{gov}$\\AES key};
+		\node[box, text width=3.4cm] (cg) at (11.4,4.85) {$c_{gov}=\mathrm{AES\text{-}GCM}_{k_{gov}}(mk)$\\empty AD};
+		\draw[arr] (2.3,4.85) -- (2.9,4.85);
+		\draw[arr] (5.9,4.85) -- (6.55,4.85);
+		\draw[arr] (9.45,4.85) -- (9.6,4.85);
+		\node[lbl, text width=12.6cm, font=\tiny] at (6.4,3.65)
+			{$k_{gov}=\mathrm{hmac\_to\_aes\_key}(g^{rd_G},\ \texttt{gov\_encryption\_data\_str})$; \quad
+			 $c_{gov}=\mathrm{AES\text{-}GCM}_{k_{gov}}(mk)$, empty AD.};
+
+		\node[card, text width=3.7cm] (rec) at (2.0,2.0) {\textbf{Receiver}\\derives $mk$ from its chain and decrypts.};
+		\node[card, text width=3.7cm] (gov) at (6.7,2.0) {\textbf{Government}\\uses $d_G$ with \texttt{v\_gov} to get $k_{gov}$, then $mk$ from \texttt{c\_gov}.};
+		\node[card, text width=3.7cm] (out) at (11.3,2.0) {\textbf{Outsider}\\sees $g^r$ and $g^{d_G}$ but cannot compute $g^{rd_G}$ without $d_G$.};
+		\node[lbl, text width=12.5cm] at (6.3,0.5) {A new $(r,g^r)$, \texttt{iv\_gov} and \texttt{receiver\_iv} are drawn for every message; \texttt{v\_gov}, \texttt{c\_gov}, \texttt{iv\_gov} travel in the header.};
+	\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------- 09 -----
+\begin{frame}{Out-of-Order \& Skipped Messages (bonus)}
+	\begin{columns}[T]
+		\column{0.51\textwidth}
+		\begin{tikzpicture}[x=1cm,y=1cm]
+			\node[lbl, anchor=east] at (0.45,4.8) {sent};
+			\foreach \x/\n in {1.0/0,2.8/1,4.6/2,6.4/3}{
+				\node[key] at (\x,4.8) {$m_\n$};
+			}
+			\node[lbl, anchor=east] at (0.45,2.95) {arrival};
+			\node[abox] (early) at (4.6,2.95) {$m_2$ first};
+			\draw[arr] (4.6,4.35) -- (4.6,3.5);
+			\node[key, text width=3.0cm] (skip) at (1.6,1.35) {skip $N=0,1$: cache $mk$ in \texttt{MKSKIPPED}};
+			\node[key, text width=2.9cm] (use) at (5.1,1.35) {$m_0,m_1$ from cache; then $m_3$};
+			\node[box, text width=2.6cm] (replay) at (4.5,0.35) {replay $m_2$: reject};
+			\draw[arr] (4.25,2.55) -- (2.1,1.8);
+			\draw[arr] (4.95,2.55) -- (5.1,1.8);
+			\draw[arr] (5.1,0.8) -- (5.1,0.65);
+		\end{tikzpicture}
+		\column{0.40\textwidth}\footnotesize
+		\begin{itemize}
+			\item \texttt{N}/\texttt{nr}: current-chain number; \texttt{PN}/\texttt{pn}: previous-chain length.
+			\item \texttt{MKSKIPPED}: keyed by $(dh,N)$, so keys of two chains never collide.
+			\item \texttt{MAX\_SKIP}=1000 caps one skip and the total cache.
+			\item Replay with $N<nr$ is rejected, including after a DH ratchet.
+			\item Receive works on a deep copy: state commits only after GCM succeeds.
+		\end{itemize}
+	\end{columns}
+\end{frame}
+
+%% ---------------------------------------------------------------- 10 -----
+\begin{frame}{Implementation Architecture}
+	\begin{columns}[T]
+		\column{0.52\textwidth}
+		\hl{State per peer (\texttt{\_ConnectionState})}
+		\scriptsize
+		\begin{tabular}{ll}
+			\toprule
+			\texttt{root\_key} & next chain keys \\
+			\texttt{dhs\_private/public} & our ratchet pair \\
+			\texttt{dhr\_public} & peer's ratchet key \\
+			\texttt{send\_chain\_key} & outgoing chain \\
+			\texttt{recv\_chain\_key} & incoming chain \\
+			\texttt{ns} / \texttt{nr} / \texttt{pn} & chain counters \\
+			\texttt{skipped} & $(dh,N)\mapsto mk$ cache \\
+			\midrule
+			\texttt{conns}, \texttt{certs} & client-level maps \\
+			\bottomrule
+		\end{tabular}
+		\par\normalsize\vspace{0.2em}
+		\src{Files: \texttt{messenger.py} (client), \texttt{lib.py} (primitives).}
+		\column{0.46\textwidth}
+		\footnotesize
+		\hl{Design choices}
+		\begin{itemize}
+			\item Four \texttt{receive\_certificate} checks: CA signature, types, defensive copy, rejection on tamper.
+			\item Domain separation: \texttt{ROOT\_}, \texttt{MESSAGE\_}, \texttt{CHAIN\_KEY\_INFO}.
+			\item Ephemeral escrow pair and IVs drawn with library functions.
+			\item Validation before any state mutation; commit only after AEAD passes.
+			\item Skipped cache is bounded, so storage does not grow with traffic.
+		\end{itemize}
+	\end{columns}
+\end{frame}
+
+%% ---------------------------------------------------------------- 11 -----
+\begin{frame}{Testing \& Verification}
+	\begin{columns}[T]
+		\column{0.33\textwidth}
+		\begin{tikzpicture}
+			\node[dbox, text width=4.0cm] at (0,2.2) {\fontsize{26}{30}\selectfont 18 / 18};
+			\node[lbl, text width=4.0cm] at (0,0.9) {official tests passed,\\including extra credit 17--18};
+		\end{tikzpicture}
+		\column{0.65\textwidth}
+		\hl{Adversarial suite (all passed)}
+		\begin{itemize}
+			\item True intra-chain shuffle; multi-step cross-DH shuffle with lost messages.
+			\item Replay of normal and of skipped messages; tampering with \emph{every} header and ciphertext field.
+			\item 300 shuffled $+$ 250 streamed messages with bounded state; certificate-signature errors.
+			\item No direct \texttt{Crypto} imports in \texttt{messenger.py}.
+		\end{itemize}
+	\end{columns}
+	\vspace{0.3em}
+	\src{Source: \texttt{starter-code/project2/tests/test\_messenger.py} and the independent adversarial checks.}
+\end{frame}
+
+%% ---------------------------------------------------------------- 12 -----
+\begin{frame}{Locker Code: Chain Lengths \& Forward Secrecy}
+	\begin{tikzpicture}[x=1cm,y=1cm]
+		%% swim lanes
+		\node[lbl] at (0.2,4.55) {Alice};
+		\node[lbl] at (0.2,2.75) {Bob};
+		\node[box, text width=3.3cm] (a1) at (2.5,4.55) {chain A1:\\$m_1$ Hi, $m_2$ laptop\\
+			\textbf{length 2}};
+		\node[box, text width=2.4cm] (b1) at (7.1,2.75) {chain B1:\\$m_3$ code 4071\\
+			\textbf{length 1}};
+		\node[abox, text width=3.0cm] (a2) at (7.1,4.55) {chain A2 (new $g^a$):\\$m_4$ thanks};
+		\node[abox, text width=3.0cm] (b2) at (11.4,2.75) {chain B2 (new $g^b$):\\$m_5$ see you};
+		\draw[arr] (4.3,4.55) -- (5.4,4.55);
+		\draw[arr] (8.6,4.55) -- (9.6,4.55);
+		\draw[arr] (8.6,3.35) .. controls (9.0,4.0) and (9.7,4.1) .. (9.7,4.9);
+		\draw[arr] (8.6,4.2) .. controls (9.0,3.6) and (10.0,3.1) .. (10.2,2.95);
+		\node[lbl, text width=4.5cm] at (2.6,3.6) {$m_3$ makes Alice ratchet; her $m_4$ carries a fresh DH key.};
+		\node[card, text width=13.5cm] at (7.0,0.75) {
+			\textbf{Q3:} Alice's longest sending chain $=2$ ($m_1,m_2$); Bob's longest $=1$ ($m_3$ alone -- $m_5$ starts a new chain after Alice's fresh DH key in $m_4$).
+			\quad \textbf{Q4:} stolen keys before $m_4$ reveal neither $m_3$ (its $mk$ was deleted: \hl{forward secrecy}) nor later traffic once a fresh DH secret is exchanged (\hl{break-in recovery}).};
+	\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------- 13 -----
+\begin{frame}{Short Answers: DH Cadence \& the Escrow Backdoor}
+	\begin{columns}[T]
+		\column{0.32\textwidth}
+		\begin{tikzpicture}
+			\node[card, text width=4.1cm, font=\footnotesize] at (0,2.35) {
+				\textbf{Q1 -- ratchet every 10 msgs}\\
+				Still semantically secure against a \emph{passive} eavesdropper: each HMAC step yields a fresh, unpredictable $mk$ and old keys are erased. DH cadence matters mainly after a compromise.
+			};
+		\end{tikzpicture}
+		\column{0.32\textwidth}
+		\begin{tikzpicture}
+			\node[card, text width=4.1cm, font=\footnotesize] at (0,2.35) {
+				\textbf{Q2 -- never change DH keys}\\
+				A leaked root key plus the static DH secret would unlock all future chain keys: forward secrecy and break-in recovery both collapse, since no fresh unknown secret ever appears.
+			};
+		\end{tikzpicture}
+		\column{0.32\textwidth}
+		\begin{tikzpicture}
+			\node[card, text width=4.1cm, font=\footnotesize] at (0,2.35) {
+				\textbf{Q5 -- mandated backdoor}\\
+				Clients can bypass it with other tools; normal users carry the risks: bulk surveillance, abuse and a single point of failure if the government key leaks.
+			};
+		\end{tikzpicture}
+	\end{columns}
+\end{frame}
+
+%% ---------------------------------------------------------------- 14 -----
+\begin{frame}{ECDSA P-384 vs RSA-4096: Measurements}
+	\centering
+	\begin{tabular}{lccc}
+		\toprule
+		\textbf{Metric} & \textbf{ECDSA P-384} & \textbf{RSA-4096} & \textbf{Reading}\\
+		\midrule
+		Key generation & 1.78 ms & 5355.20 ms & ECDSA $\approx 3000\times$ faster\\
+		Signing & 3.06 ms & 8.25 ms & ECDSA faster\\
+		Verification & 3.59 ms & 1.05 ms & RSA faster in this run\\
+		Signature length & 96 B (raw $r\|s$) & 512 B & ECDSA $5.3\times$ smaller\\
+		\bottomrule
+	\end{tabular}
+
+	\vspace{0.15em}
+	\src{10-run means: \texttt{benchmark/question6\_benchmark.txt}; RSA keygen range 785--14314 ms.}
+	\vspace{0.35em}
+	\begin{tikzpicture}[x=1cm,y=1cm]
+		%% legend
+		\fill[hustprimary] (0,2.62) rectangle (0.3,2.78);
+		\node[anchor=west,font=\scriptsize] at (0.38,2.70) {ECDSA P-384};
+		\fill[hustaccent] (3.1,2.62) rectangle (3.4,2.78);
+		\node[anchor=west,font=\scriptsize] at (3.48,2.70) {RSA-4096};
+		\node[anchor=west,font=\tiny] at (6.5,2.70) {time (ms, log scale)};
+		%% axis: x = 2 cm * log10(ms)
+		\draw[->,>=Latex] (0,-0.15) -- (8.3,-0.15);
+		\foreach \x/\t in {0/1,2/10,4/100,6/1k,8/10k}{
+			\draw (\x,-0.15) -- (\x,-0.25) node[below,font=\tiny] {\t};
+		}
+		%% keygen
+		\node[anchor=east,font=\scriptsize] at (-0.15,2.1) {keygen};
+		\fill[hustprimary] (0,2.2) rectangle (0.5,2.4);
+		\node[anchor=west,font=\tiny,color=hustprimary] at (0.58,2.3) {1.78};
+		\fill[hustaccent] (0,1.9) rectangle (7.46,2.1);
+		\node[anchor=west,font=\tiny,color=hustaccent] at (7.54,2.0) {5355.20};
+		%% sign
+		\node[anchor=east,font=\scriptsize] at (-0.15,1.25) {sign};
+		\fill[hustprimary] (0,1.35) rectangle (0.97,1.55);
+		\node[anchor=west,font=\tiny,color=hustprimary] at (1.05,1.45) {3.06};
+		\fill[hustaccent] (0,1.05) rectangle (1.83,1.25);
+		\node[anchor=west,font=\tiny,color=hustaccent] at (1.91,1.15) {8.25};
+		%% verify
+		\node[anchor=east,font=\scriptsize] at (-0.15,0.4) {verify};
+		\fill[hustprimary] (0,0.5) rectangle (1.11,0.7);
+		\node[anchor=west,font=\tiny,color=hustprimary] at (1.19,0.6) {3.59};
+		\fill[hustaccent] (0,0.2) rectangle (0.06,0.4);
+		\node[anchor=west,font=\tiny,color=hustaccent] at (0.14,0.3) {1.05};
+	\end{tikzpicture}
+
+ \end{frame}
+
+%% ---------------------------------------------------------------- 15 -----
+\begin{frame}{Conclusion \& Q\&A}
+	\begin{enumerate}
+		\item The \hl{symmetric ratchet} gives one AES-256-GCM key per message and forward secrecy.
+		\item The \hl{DH ratchet} plus bounded skipped-key storage gives recovery, integrity and loss tolerance.
+		\item Government escrow is cryptographically isolated per message -- yet it remains a real limitation of end-to-end encryption.
+	\end{enumerate}
+	\vspace{0.6em}
+	\begin{center}
+		{\color{hustprimary}\LARGE\bfseries Questions?}\\[0.4em]
+		{\small IT4010E -- Group 8 (\vn{ộ i i}) -- SoICT, HUST}
+	\end{center}
+\end{frame}
+
+%% ---------------------------------------------------------------- 16 -----
+\hustthankyou
+
+\end{document}
