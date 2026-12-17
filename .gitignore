@@ -1,0 +1,34 @@
+# Raw slide template (keep it local; slides/ holds the adapted deck)
+beamer_template_hd/
+
+# Python / uv artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+*.vrb
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+*.bbl
+*.blg
+*.xdv
+
+# Temporary slide previews and scratch verification files
+slides/preview/
+preview/
+*.preview.png
+scratch_*
+*.tmp
+
+# OS / editor noise
+.DS_Store

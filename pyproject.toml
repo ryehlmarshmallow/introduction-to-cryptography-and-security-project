@@ -1,0 +1,18 @@
+[project]
+name = "double-ratchet-lab"
+version = "0.1.0"
+description = "IT4010E Double Ratchet encrypted chat lab (Group 8 - o i i)"
+readme = "README.md"
+requires-python = ">=3.13"
+authors = [
+    { name = "Đào Minh Tâm" },
+    { name = "Đinh Tuấn Minh" },
+    { name = "Nguyễn Minh Hoàng" },
+]
+dependencies = [
+    "pycryptodome==3.20.0",
+    "timeout-decorator==0.5.0",
+]
+
+[tool.uv]
+package = false
