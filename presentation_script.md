@@ -2,9 +2,9 @@
 
 **Course:** IT4010E — Introduction to Cryptography and Security, SoICT — HUST  
 **Group:** 8 (`ộ i i`)  
-**Deck:** `slides/main.pdf` (22 pages, 16:9)  
-**Spoken narration:** 1,915 words (blockquotes only)  
-**Target duration:** 13:54 at about 138 wpm; at 130 wpm the same narration takes 14:44 (hard limit: 15:00)
+**Deck:** `slides/main.pdf` (20 pages, 16:9)  
+**Spoken narration:** 1,901 words (blockquotes only)  
+**Target duration:** 13:55 at about 137 wpm; at 130 wpm the same narration takes 14:37 (hard limit: 15:00)
 
 **How to use this script.** Each section below maps 1:1 to a page of the compiled deck, in PDF
 order (cover, Outline, section openers, content, closing). Blockquoted text is spoken narration
@@ -17,29 +17,27 @@ title in upper case.
 
 | Slide | Title | Time | Words | Pace (wpm) |
 |:---:|:---|---:|---:|---:|
-| 1 | END-TO-END ENCRYPTED CHAT | 0:17 | 39 | 138 |
-| 2 | Outline | 0:09 | 20 | 133 |
+| 1 | END-TO-END ENCRYPTED CHAT | 0:18 | 41 | 137 |
+| 2 | Outline | 0:08 | 17 | 128 |
 | 3 | Threat Model | 0:08 | 16 | 120 |
-| 4 | What the chat must guarantee | 0:45 | 104 | 139 |
-| 5 | Mandate and constraints | 0:43 | 100 | 140 |
-| 6 | Primitives and certificates | 0:49 | 115 | 141 |
-| 7 | Session setup to rk0 | 0:50 | 116 | 139 |
+| 4 | What the chat must guarantee | 0:48 | 111 | 139 |
+| 5 | Mandate and constraints | 0:47 | 108 | 138 |
+| 6 | Primitives and certificates | 1:03 | 146 | 139 |
+| 7 | Session setup to rk0 | 1:00 | 139 | 139 |
 | 8 | Double Ratchet | 0:08 | 13 | 98 |
-| 9 | Symmetric ratchet: one key per message | 0:48 | 112 | 140 |
-| 10 | The DH ratchet step | 0:51 | 120 | 141 |
-| 11 | Header, AAD, and AEAD | 0:49 | 114 | 140 |
-| 12 | Government escrow: who can read what | 0:52 | 121 | 140 |
-| 13 | Out-of-order and skipped messages | 0:50 | 117 | 140 |
-| 14 | Implementation architecture | 0:47 | 110 | 140 |
-| 15 | Testing: 18 out of 18 | 0:41 | 95 | 139 |
-| 16 | Answers | 0:08 | 10 | 75 |
-| 17 | Q3: longest sending chains | 0:45 | 104 | 139 |
-| 18 | Q4: forward secrecy at message 4 | 0:48 | 112 | 140 |
-| 19 | Q1, Q2, Q5: short answers | 0:55 | 128 | 140 |
-| 20 | Q6: ECDSA P-384 vs RSA-4096 | 1:00 | 141 | 141 |
-| 21 | Conclusion | 0:43 | 100 | 140 |
-| 22 | THANK YOU ! | 0:08 | 8 | 60 |
-| **Total** | | **13:54** | **1915** | **138** |
+| 9 | Symmetric ratchet: one key per message | 0:55 | 127 | 139 |
+| 10 | The DH ratchet step | 0:59 | 136 | 138 |
+| 11 | Header, AAD, and AEAD | 0:58 | 134 | 139 |
+| 12 | Government escrow: who can read what | 1:01 | 141 | 139 |
+| 13 | A first message, end to end | 1:04 | 147 | 138 |
+| 14 | Out-of-order and skipped messages | 1:01 | 140 | 138 |
+| 15 | Engineering | 0:08 | 15 | 112 |
+| 16 | Implementation architecture | 0:48 | 110 | 138 |
+| 17 | Sending and receiving, step by step | 1:04 | 147 | 138 |
+| 18 | Testing: 18 out of 18 | 0:46 | 105 | 137 |
+| 19 | Conclusion | 0:43 | 100 | 140 |
+| 20 | THANK YOU ! | 0:08 | 8 | 60 |
+| **Total** | | **13:55** | **1901** | **137** |
 
 ---
 
@@ -49,7 +47,7 @@ title in upper case.
 
 > Hello, everyone. We are Group 8, and today we present an end-to-end encrypted chat built on the
 > Double Ratchet algorithm. In the next fourteen minutes we will cover the threat model, the
-> protocol, our implementation, and the lab answers.
+> protocol itself, our implementation, and how we tested it.
 
 ---
 
@@ -57,8 +55,8 @@ title in upper case.
 
 *[Gesture to the three numbered sections.]*
 
-> Here is our route: first the threat model, then the Double Ratchet itself, and finally the lab
-> answers and benchmark.
+> Three stops: the threat model, the Double Ratchet mechanics, and the engineering and testing of
+> our prototype.
 
 ---
 
@@ -74,15 +72,16 @@ title in upper case.
 
 *[Point to the left column, then the right column, then the red exception.]*
 
-> End-to-end confidentiality means only Alice and Bob derive message keys; the network sees
-> ciphertext. Forward secrecy says that if an attacker steals today's keys, past messages stay
-> protected. Break-in recovery, or post-compromise security, says that after a key theft, one
-> honest exchange the attacker does not observe locks him out again. Integrity means that changing
-> any ciphertext or header field must make decryption fail.
+> Four properties. Confidentiality: only Alice and Bob derive message keys, so the network sees
+> ciphertext. Forward secrecy: if an attacker steals today's keys, past messages stay hidden,
+> because those keys were erased. Break-in recovery, or post-compromise security, says that after
+> a compromise, fresh Diffie-Hellman entropy the attacker does not know locks him out again.
+> Integrity: changing any header field or ciphertext must make decryption fail.
 >
-> Our adversary records ciphertexts, may modify, replay, or reorder them, and may eventually steal
-> a device. Headers and timing are visible; encryption hides content, not metadata. This lab then
-> adds a deliberate exception: the government must recover every message key.
+> Our adversary records ciphertexts, can modify, replay or reorder them, and may eventually steal
+> a device. Headers and timing are visible, because encryption hides content, not metadata. The
+> lab adds one deliberate exception: the government must recover every message key. We do not
+> claim traffic-analysis resistance.
 
 ---
 
@@ -90,13 +89,13 @@ title in upper case.
 
 *[Indicate the escrow box first, then the storage and delivery rules.]*
 
-> Every message must carry an encrypted copy of its message key for the government. That is not
+> Every message must carry an encrypted copy of its message key for the government. This is not
 > optional, and it means the chat is not end-to-end confidential against the government. Our code
 > may use only the primitives in lib.py, with no direct PyCryptodome calls and no hand-written
-> algorithms. Every AES-GCM encryption gets a fresh random sixteen-byte IV. Old keys must be
-> deleted, and per-contact storage must not grow with the number of messages. The required part
-> assumes messages arrive in order with no loss; the bonus adds out-of-order delivery. These rules
-> define both the security target and the engineering test.
+> algorithms. Every AES-GCM encryption gets a fresh random sixteen-byte IV; reusing a key and
+> nonce pair would break GCM. Old keys must be deleted, and per-contact storage must not grow with
+> the number of messages. The required part assumes in-order delivery with no loss; the bonus
+> adds loss and reordering. These rules are both the security target and the engineering test.
 
 ---
 
@@ -105,15 +104,17 @@ title in upper case.
 *[Trace the certificate flow on the right while listing the primitives on the left.]*
 
 > All cryptography goes through lib.py. The CA signs certificates with ECDSA P-384 and SHA-384.
-> Identity, ratchet, and escrow keys are ECDH, or ElGamal-style, pairs on P-384. HKDF-SHA256 mixes
-> a Diffie-Hellman output with a salt into a root key and a chain key. HMAC-SHA256 drives the
-> symmetric ratchet and the escrow key derivation, with different domain labels. AES-256-GCM
-> encrypts and authenticates, and gen_random_salt gives fresh sixteen-byte IVs.
+> Identity, ratchet and escrow keys are ECDH, or ElGamal-style, pairs on P-384; their shared
+> secrets are thirty-two bytes. HKDF-SHA256 mixes a Diffie-Hellman output with a salt into a root
+> key and a chain key. HMAC-SHA256 drives the symmetric ratchet and the escrow key derivation,
+> using distinct domain labels. AES-256-GCM encrypts and authenticates with fresh sixteen-byte
+> IVs.
 >
 > For certificates, the CA signs the string form of the certificate, containing the username and
 > public key. A client verifies that signature with the CA public key and stores a copy only if
-> valid; otherwise it raises exactly "Tampering detected!". The CA and government keys are the
-> trust anchors.
+> valid; a bad signature raises exactly "Tampering detected!", and a malformed certificate is
+> rejected too. This authenticates the peer's identity key, which is what stops a man-in-the-middle
+> from substituting a key. The CA key and the government key are the two trust anchors.
 
 ---
 
@@ -121,14 +122,16 @@ title in upper case.
 
 *[Point to rk0 at the top, then to the initiator and responder boxes.]*
 
-> Session setup starts from the two certificate keys. Each side computes rk0 by Diffie-Hellman
-> between its own certificate private key and the peer's certificate public key, so both get the
-> same value. The initiator, or first sender, generates a fresh ratchet pair and does one HKDF
-> step with the peer's certificate key, using rk0 as salt, to get the first root key and sending
-> chain. It sends with previous-chain length zero. The responder, or first receiver, uses its
-> certificate key pair as its first ratchet pair. When the first message arrives, it derives the
-> receiving chain from rk0, then a fresh pair and its sending chain. That is Signal Section 3.3
-> adapted to the lab's keys.
+> Session setup starts from the two certificate keys. Each side computes rk0 from its
+> certificate private key and the peer's certificate public key, so both get the same value. The
+> initiator, the first sender, generates a fresh ratchet pair and does one HKDF step with the
+> peer's certificate key, using rk0 as salt, to get the first root key and sending chain. It sends
+> with previous-chain length zero; the first message already carries its fresh ratchet public key.
+> The responder, the first receiver, uses
+> its certificate key pair as its first ratchet pair, and has no sending chain yet. When the first
+> message arrives, it derives the receiving chain with its certificate private key and the
+> initiator's ratchet key, then generates a fresh pair and its sending chain. That is Signal's
+> Section 3.3, adapted to the lab's certificate keys.
 
 ---
 
@@ -150,9 +153,11 @@ title in upper case.
 >
 > The symmetric ratchet derives the message key and the next chain key with HMAC-SHA256 under two
 > different labels. It uses the message key once with AES-GCM and deletes it; the old chain key is
-> overwritten. This gives a fresh, unpredictable key per message, and it is the step that provides
-> forward secrecy. Because HMAC is one-way, learning the current chain key does not reveal earlier
-> message keys. Separate send and receive chains keep the two directions independent.
+> overwritten. The receiver mirrors each step on its own receiving chain, deriving the same
+> message key. This gives a fresh, unpredictable key per message, and it is the step that
+> provides forward secrecy. Because HMAC is one-way, learning the current chain key does not
+> reveal earlier message keys. Separate send and receive chains keep the two directions
+> independent.
 
 ---
 
@@ -162,11 +167,12 @@ title in upper case.
 
 > When a message arrives with a ratchet public key we have not seen, we perform a DH ratchet step.
 > First we finish the old receiving chain up to the previous chain length, PN, caching skipped
-> message keys. Then two HKDF steps: first our old ratchet private key with the new peer public
-> key gives a new root key and the receiving chain; then a fresh ratchet key pair with the peer's
-> public key and the updated root gives the next root key and sending chain. Finally we set PN to
-> the old sent count, reset the counters, and drop the old root, chain keys, and DH key. That
-> fresh DH secret locks out an attacker who stole the previous state.
+> message keys. Then two HKDF steps. The first combines our old ratchet private key with the new
+> peer public key to give a new root key and the receiving chain. The second generates a fresh
+> ratchet key pair, combines it with the peer's public key and the updated root, and gives the
+> next root key and our new sending chain. Finally we set PN to the old sent count, reset the
+> counters, and drop the old root, chain keys and DH key. That fresh local pair is the entropy a
+> stolen old state cannot reproduce, which is what gives break-in recovery.
 
 ---
 
@@ -175,12 +181,14 @@ title in upper case.
 *[Point to the header table, then the three encryption steps, then the AAD warning.]*
 
 > Every message is a header plus a ciphertext and tag. The header has seven fields: the sender's
-> current ratchet public key dh, the message number N, the previous chain length PN, the receiver
-> IV, and three escrow fields. We fill in every header field first, then call AES-256-GCM with the
-> message key, the receiver IV, and the string form of the entire header as associated data. That
-> binds the header to the ciphertext. Any change to dh, a counter, an IV, an escrow field, or an
-> extra field changes the authenticated data, so verification fails. The header is visible, but it
-> cannot be modified undetected. We never reuse a message key or an IV.
+> current ratchet public key, the message number N, the previous chain length PN, the receiver IV,
+> and three escrow fields: a fresh escrow public key, the encrypted message key, and its IV. We
+> fill in every header field first, then call AES-256-GCM with the message key, the receiver IV,
+> and the string form of the entire header as associated data. That binds the header to the
+> ciphertext: any change to dh, a counter, an IV, an escrow field, or an extra field changes the
+> authenticated data, so the tag check fails before any plaintext is released. The header is
+> visible, but it cannot be modified undetected, and we never reuse a message key or a receiver
+> IV.
 
 ---
 
@@ -190,153 +198,126 @@ title in upper case.
 
 > For every message, the sender generates a fresh ephemeral pair r, g^r, computes a shared secret
 > with the government's fixed public key, and derives an AES key with the label AES-GENERATION.
-> That key encrypts the raw message key under a fresh iv_gov, producing c_gov. The header carries
-> all three escrow fields. The inner encryption has empty associated data to match gov_decrypt,
-> while the outer header still authenticates them.
+> That key encrypts the raw message key under a fresh iv_gov, producing c_gov; the inner
+> encryption has empty associated data to match gov_decrypt, while the outer header still
+> authenticates all three escrow fields. Fresh per message, the escrow key and IV are never reused.
 >
-> The receiver already has the key from the ratchet and ignores c_gov. The government uses its
-> private key and v_gov to recover the key and decrypt the payload. Outsiders lack that private
-> key and cannot derive the escrow key. This is a deliberate backdoor: the chat is not end-to-end
-> confidential against the government.
+> The receiver already has the message key from the ratchet and ignores c_gov. The government uses
+> its private key and v_gov to recover the key and decrypt the payload. Outsiders lack that
+> private key. This is a deliberate backdoor: the chat is not end-to-end confidential against the
+> government. Because the government's key is fixed, one leak exposes every recorded escrow copy:
+> a single point of compromise.
 
 ---
 
-## Slide 13 — Out-of-order and skipped messages
+## Slide 13 — A first message, end to end
+
+*[Read the Alice column, then the Bob column, then the government line.]*
+
+> Now put the pieces together for the first message. Alice computes rk0 from the two certificate
+> keys, generates her first ratchet pair, and derives her first root key and sending chain. She
+> derives the message key, builds the escrow copy under a fresh ephemeral pair, and fills the
+> header with her ratchet key, N and PN zero, a receiver IV, and the escrow fields. She encrypts
+> the plaintext with the message key and the header string as associated data.
+>
+> Bob computes the same rk0 from the two certificate keys. On the first message he derives the
+> same root key and receiving chain from his certificate private key and Alice's ratchet public
+> key, generates his fresh ratchet pair and sending chain, then derives the message key, checks
+> the tag, and decrypts. The government follows the escrow path, recovers the message key from
+> c_gov, and repeats the payload decryption.
+
+---
+
+## Slide 14 — Out-of-order and skipped messages
 
 *[Point to the skipped-key map and the MAX_SKIP bound, then the deep-copy rule.]*
 
-> We also implemented the bonus: messages may arrive late, reordered, or be lost. If message two
+> We also implemented the bonus: messages may arrive late, reordered or lost. If message two
 > arrives before messages zero and one, we skip to N equals two and cache their unused keys in
-> MKSKIPPED, keyed by the remote ratchet key and the message number. When an older message
-> arrives, we look up its key, decrypt, and delete it.
+> MKSKIPPED, keyed by remote ratchet key and message number. When an older message arrives, we use
+> its key and delete it, so a replay fails.
 >
 > Before a DH ratchet, we cache keys up to PN so late old-chain messages still decrypt. MAX_SKIP
-> equals one thousand bounds a single gap and the total cache. Larger gaps are rejected before any
-> derivation; when the cache is full, the oldest keys are evicted. Each receive works on a deep
-> copy and commits only after GCM succeeds.
+> equals one thousand bounds a single gap and the total cache. A larger gap is rejected before any
+> key derivation; when the cache is full, the oldest keys are evicted in insertion order, and
+> those messages simply become too old. Each receive works on a deep copy and commits only after
+> GCM succeeds, so a forged message cannot poison the cache or advance the chain.
 
 ---
 
-## Slide 14 — Implementation architecture
+## Slide 15 — Engineering
 
-*[Point to the state list, then the three invariants.]*
+*[Section opener; shift from protocol to code and validation.]*
+
+> Now the engineering: the client structure, the send and receive flow, and the test results.
+
+---
+
+## Slide 16 — Implementation architecture
+
+*[Point to the state list, then the invariants.]*
 
 > Our implementation changes only messenger.py, and all cryptography goes through lib.py. A
 > MessengerClient stores the CA and government keys, its own identity pair, verified certificates,
-> and one connection state per peer. That state holds the root key, local and remote ratchet keys,
-> both chain keys, counters Ns, Nr and PN, and the skipped-key map.
->
-> No used message key is stored, and state is per peer and bounded. Sending derives the message
-> key, builds escrow and header, encrypts, then commits the advanced chain. Receiving validates,
-> copies the state, checks skipped keys, ratchets or skips as needed, decrypts, and commits only
-> on success. Conversations stay isolated, and tampering leaves no side effects.
+> and one connection state per peer. The identity pair is created once, when the client generates
+> its certificate. A connection state is created on the first send to a peer, or on the first
+> message received from one. That state holds the root key, local and remote ratchet keys, both
+> chain keys, counters Ns, Nr and PN, and the skipped-key map. Root and ratchet keys are
+> overwritten when the DH step advances; no used message key is stored, and state is per peer and
+> bounded.
 
 ---
 
-## Slide 15 — Testing: 18 out of 18
+## Slide 17 — Sending and receiving, step by step
+
+*[Point to the four send steps, then the four receive steps, then the order warning.]*
+
+> Sending a message has four steps. Derive the message key and the next chain key from the send
+> chain. Build the escrow copy with a fresh ephemeral pair and IV. Build the complete header, then
+> encrypt with the header string as associated data. Commit the new chain key and increment N; the
+> used message key is not stored.
+>
+> Receiving reverses the process. Validate the header, then work on a deep copy of the connection
+> state. Use a cached skipped key. If the header carries a new ratchet key, first skip the old
+> chain to PN, run the DH ratchet, then skip to N on the new chain; otherwise skip forward to N on
+> the current chain. Derive the message key, decrypt and check the tag, then commit. A consumed
+> skipped key is deleted. If anything fails, the copy is discarded, so counters, chains and cache
+> stay unchanged.
+
+---
+
+## Slide 18 — Testing: 18 out of 18
 
 *[Pause on 18/18, then gesture to the adversarial checks.]*
 
 > The provided suite passes all eighteen tests: sixteen required plus the two extra-credit tests.
-> It covers certificate rejection, replay, wrong recipient, multiple peers and simultaneous
-> conversations, government decryption, and shuffled messages across DH-ratchet steps. We also ran
-> independent adversarial checks outside the starter tree. Three hundred shuffled messages plus
-> two hundred fifty streamed messages kept the skipped cache bounded, peaking at forty-nine and
-> returning to zero. A cache-saturation test filled all one thousand entries; the next out-of-order
-> message evicted only the oldest key. Tampering with any header field, ciphertext, or tag leaves
-> the state unchanged.
+> It covers certificate validation, replay, wrong recipients, multiple peers and simultaneous
+> conversations, government decryption, and shuffled messages across DH-ratchet steps; tests
+> seventeen and eighteen are the two shuffled-message bonus cases. We also ran independent
+> adversarial checks outside the starter tree. Three hundred shuffled messages plus two hundred
+> fifty streamed messages kept the skipped cache bounded, peaking at forty-nine and returning to
+> zero. A cache-saturation test filled all one thousand entries; the next out-of-order message
+> evicted only the oldest key. Tampering with any header field, ciphertext or tag leaves the state
+> unchanged.
 
 ---
 
-## Slide 16 — Answers
-
-*[Section opener; shift to the lab questions and measurements.]*
-
-> Finally, the six lab questions and what the benchmark showed.
-
----
-
-## Slide 17 — Q3: longest sending chains
-
-*[Read table rows 1–5 in order, then state Alice 2 and Bob 1.]*
-
-> Question three asks for the longest sending chain of each party. Messages one and two are both
-> sent by Alice before she receives anything, so both carry her initial ratchet key A0: that is
-> one chain of length two. Bob receives them, ratchets, and sends message three in his first
-> sending chain: length one. Alice then ratchets and sends message four in a new chain, carrying
-> A1. Because message four carries a new ratchet key, Bob must ratchet before sending message
-> five, so messages three and five are in different sending chains, each of length one. Alice's
-> longest chain is two; Bob's is one.
-
----
-
-## Slide 18 — Q4: forward secrecy at message 4
-
-*[Point to the scenario, then the "Why" and "Property" columns.]*
-
-> The locker-code scenario is question four. Mallory records the ciphertexts and steals every key
-> on Alice's phone just before message four. She still cannot read the locker code in message
-> three: this is forward secrecy. When Alice received message three she ratcheted: the old root,
-> old sending chain and A0 were overwritten, the receiving chain was derived fresh, and that
-> message's key was deleted after use. HKDF and HMAC are one-way, so the stolen state cannot
-> recompute that key. The certificate key alone is not enough; reaching message three needs the
-> erased A0, old root and old chain keys. This says nothing about future messages, which is the
-> job of break-in recovery.
-
----
-
-## Slide 19 — Q1, Q2, Q5: short answers
-
-*[Take Q1, Q2, then Q5, pausing between cards.]*
-
-> Question one: if DH ratchets only every ten messages, the chat is still semantically secure
-> against a passive eavesdropper. The symmetric ratchet still gives every message a unique key and
-> a fresh IV. Delaying DH only weakens forward secrecy and break-in recovery, because a stolen
-> state stays useful longer.
->
-> Question two: if the DH keys never change, no fresh entropy enters the root. A stolen static key
-> can rebuild rk0 and old keys, so conversation-wide forward secrecy is lost in the strong sense.
-> The same key can follow every future chain, so break-in recovery fails.
->
-> Question five: the escrow is cooperative; criminals can use another client or omit the fields.
-> For ordinary users, the risks are mass surveillance, a single point of compromise, scope creep,
-> and chilling effects.
-
----
-
-## Slide 20 — Q6: ECDSA P-384 vs RSA-4096
-
-*[Point to each table row, then the interpretation bullets.]*
-
-> Question six compares ECDSA P-384 with RSA-4096. We ran the provided benchmark ten times. ECDSA
-> key generation averaged 1.78 milliseconds, versus 5355.20 milliseconds for RSA: about three
-> thousand times faster. RSA key generation is highly variable, from 784.88 to 14313.80
-> milliseconds, because prime search is randomized; its median of 4683.36 milliseconds is a
-> better summary. ECDSA signing was faster too: 3.06 versus 8.25 milliseconds. RSA verification
-> was faster: 1.05 versus 3.59 milliseconds, because RSA verification uses a small exponent and
-> reuses the hash computed during signing, while ECDSA verification does elliptic-curve work, key
-> import and hashing. The ECDSA signature is 96 bytes, the
-> raw r and s values, versus 512 bytes for RSA, about 5.3 times smaller. So ECDSA wins key
-> generation, signing, and bandwidth; RSA wins verification in this measurement. These are
-> microbenchmarks on one Python implementation, not universal constants.
-
----
-
-## Slide 21 — Conclusion
+## Slide 19 — Conclusion
 
 *[Summarize the three mechanisms; pause on "Questions?".]*
 
 > To conclude: the symmetric ratchet gives one fresh key per message and forward secrecy; the DH
 > ratchet injects new entropy and provides break-in recovery; and AES-256-GCM with the header as
 > associated data gives integrity. Our implementation uses only lib.py, keeps per-connection state
-> bounded, passes all eighteen tests, and supports the out-of-order bonus. The honest limits are
-> metadata, the string form of the header, Python's inability to zeroize bytes, and no
-> simultaneous-initiation rule. Each escrow key is fresh, but the government's fixed key is a
-> single point of compromise; the backdoor is systemic. Thank you. We are happy to take questions.
+> bounded, commits a receive only after authentication, passes all eighteen tests, and supports
+> the out-of-order bonus. The honest limits are metadata, the string form of the header, Python's
+> inability to zeroize bytes, and no simultaneous-initiation rule. The escrow also leaves the
+> fixed government key as a single point of compromise. Thank you. We are happy to take
+> questions.
 
 ---
 
-## Slide 22 — THANK YOU !
+## Slide 20 — THANK YOU !
 
 *[Closing slide; leave it up during Q&A.]*
 
@@ -372,13 +353,6 @@ progress. Receives work on a deep copy and commit only after GCM succeeds, so a 
 cannot fill or consume the cache. A skipped key is deleted when its message is decrypted, so a
 second copy fails.
 
-**Q: Why is RSA verification faster than ECDSA verification, and why use ECDSA anyway?**
-RSA verification uses the small public exponent, while ECDSA verification performs elliptic-curve
-operations and, in this benchmark wrapper, DER key import and hashing. The measured 1.05 ms versus
-3.59 ms reflects that. ECDSA still wins key generation by about 3000 times, signing by about 2.7
-times, and signature size by about 5.3 times (96 B versus 512 B), which matters for certificates,
-mobile devices, and bandwidth. The measurement is one Python implementation on one machine.
-
 **Q: Why is `c_gov` encrypted with empty associated data?**
 That matches `gov_decrypt` in the provided tests: it decrypts `c_gov` with `gov_key` and `iv_gov`
 and no AAD. The outer message still authenticates `str(header)`, which contains `v_gov`, `c_gov`,
@@ -413,12 +387,11 @@ cannot be securely zeroized, and garbage collection or swapping is outside the l
 A hardened implementation would use a memory-safe zeroizing container and a runtime that supports
 locking and erasing secrets.
 
-**Q: Why are ten runs enough, and what about the RSA key-generation mean?**
-RSA-4096 key generation is heavy-tailed because prime search is randomized; the ten runs ranged
-from 784.88 ms to 14313.80 ms with a median of 4683.36 ms and a mean of 5355.20 ms. A single run
-would be misleading. Ten runs give a clear order-of-magnitude comparison for ECDSA and for
-signing and verification, while RSA key generation should be read through its median and range.
-These are microbenchmarks of the provided script, not a portable performance guarantee.
+**Q: Why two HKDF steps in the DH ratchet step?**
+The first step combines the old local private key with the peer's new public key to open the
+receiving chain. The second generates a fresh local key pair and combines it with the peer's new
+public key to derive the next root and the sending chain. That fresh pair is entropy a stolen old
+state does not contain, and it is what restarts break-in recovery.
 
 **Q: What about metadata and traffic analysis?**
 The protocol encrypts content and authenticates headers, but the header travels in clear and the

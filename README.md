@@ -14,8 +14,8 @@ The implementation covers the required protocol and the bonus: certificate verif
 | [`starter-code/project2/src/messenger.py`](starter-code/project2/src/messenger.py) | `MessengerClient` implementation (only modified starter file) |
 | [`Answers.pdf`](Answers.pdf) · [`answers/Answers.tex`](answers/Answers.tex) | Three-page written answers to all six lab questions, including the measured ECDSA/RSA table |
 | [`Members.txt`](Members.txt) | Group 8 membership |
-| [`slides/main.pdf`](slides/main.pdf) · [`slides/main.tex`](slides/main.tex) | 22-page, 15-minute Beamer presentation (HUST blue 16:9 theme) |
-| [`presentation_script.md`](presentation_script.md) | Speaker-agnostic, slide-by-slide speaking script: 1,915 spoken words, 13:54 at about 138 wpm (14:44 at 130 wpm), with anticipated Q&A |
+| [`slides/main.pdf`](slides/main.pdf) · [`slides/main.tex`](slides/main.tex) | 20-page, 15-minute Beamer presentation (HUST blue 16:9 theme; threat model, Double Ratchet, engineering and testing) |
+| [`presentation_script.md`](presentation_script.md) | Speaker-agnostic, slide-by-slide speaking script: 1,901 spoken words, 13:55 at about 137 wpm (14:37 at 130 wpm), with anticipated Q&A |
 | [`benchmark/question6_benchmark.txt`](benchmark/question6_benchmark.txt) | Raw Q6 benchmark output, ten-run table, and summary statistics |
 | [`audits/`](audits/) | Independent review reports for code, answers, and slides/script |
 
