@@ -10,18 +10,28 @@
 %% The template is pure English by default: the cover author heading is the
 %% configurable \hustAuthorLabel (default: "Presented by:") and the \vn{...}
 %% helper below switches to the T5 encoding only for the Vietnamese names it
-%% wraps, so the surrounding document stays 100% English (T1) and needs no
-%% vietnam.sty.
+%% wraps, so the surrounding document stays 100% English (T1). The theme owns
+%% the T5/T1 encodings and Latin Modern typeface so every deck looks the same.
 %%
-%% All backgrounds are the official HUST 2026 slide masters at 600 dpi (16:9,
-%% 8000x4500 px) and 500 dpi (4:3, 5000x3750 px). Nothing about the public API
-%% changed compared with the 720p edition: only the raster density went up
-%% (96 dpi -> 600/500 dpi) and the two branding overlays that used to be baked
-%% into the 720p bitmaps (the cover lockup + the "ONE LOVE. ONE FUTURE."
-%% tagline, and the "THANK YOU !" line) are now drawn as vector text so they
-%% stay sharp at any zoom level.
+%% All backgrounds are the official HUST 2026 slide masters, shipped at
+%% 1080p (16:9: 1920x1080 px; 4:3: 1440x1080 px) for fast page rendering.
+%% The 600/500 dpi originals are kept in images-600dpi/ and the 4K set in
+%% images-4k/. The cover lockup, tagline, and "THANK YOU !" line are vector
+%% overlays so they stay sharp at any zoom.
+%%
+%% Deck contract:
+%%   * a content slide has exactly one title, shown in the blue header band;
+%%   * section names appear in the Outline and on \hustsectionpage, not as a
+%%     persistent badge on every content slide;
+%%   * \hustsectionpage takes no argument and reads the current section;
+%%   * content pages use the thin accent rule (the thick bar is opt-in only).
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{beamerthemeHUST}[2026/12/13 HUST Beamer Theme HD, Made by Habee from FRC - FaMI Rebel Club]
+\ProvidesPackage{beamerthemeHUST}[2026/12/23 HUST Beamer Theme HD, Made by Habee from FRC - FaMI Rebel Club]
+
+%% Typography is owned by the theme so every deck uses the same Latin Modern
+%% Sans face. T5 is kept available only for the scoped \vn{...} helper below.
+\RequirePackage[T5,T1]{fontenc}
+\RequirePackage{lmodern}
 
 \RequirePackage{tikz}
 \RequirePackage{xcolor}
@@ -69,6 +79,7 @@
 	\def\hust@thankW{0.4008\paperwidth}
 	\def\hust@logoX{0.0320\paperwidth}
 	\def\hust@logoY{0.8125\paperheight}
+	\def\hust@sectionTitleFont{\fontsize{30}{32}\selectfont}
 \else
 	\hust@widefalse
 	\def\hust@taglineY{0.0542\paperheight}
@@ -80,6 +91,7 @@
 	\def\hust@thankW{0.4271\paperwidth}
 	\def\hust@logoX{0.0320\paperwidth}
 	\def\hust@logoY{0.8125\paperheight}
+	\def\hust@sectionTitleFont{\fontsize{26}{30}\selectfont}
 \fi
 \def\hust@taglineW{0.2775\paperwidth}
 \def\hust@logoH{0.1390\paperheight}
@@ -99,7 +111,7 @@
 \providecommand{\slideContentRightMargin}{1cm}
 \providecommand{\slideContentTopPadding}{5cm}
 \ifdefined\hustHeaderHeight \else \def\hustHeaderHeight{2.2cm} \fi
-\def\slideContentBotMargin{3.5cm}
+\ifdefined\slideContentBotMargin \else \def\slideContentBotMargin{3.5cm} \fi
 
 \setbeamersize{
 	text margin left=\slideContentLeftMargin,
@@ -138,8 +150,7 @@
 %% without loading vietnam.sty and without touching hyphenation or the
 %% language of Figure/Table/Contents/Abstract/References.
 %%
-%% Requires [T5,T1]{fontenc} in the preamble and lmodern (native vector
-%% glyphs for both encodings). Example:
+%% T5 and lmodern are loaded by this theme. Example:
 %%     \author{\texorpdfstring{\vn{Nguyen Van A} -- 2023xxxx}{Nguyen Van A -- 2023xxxx}}
 \providecommand{\vn}[1]{{\fontencoding{T5}\selectfont #1}}
 \newcommand{\hust@brandfont}{\sffamily\bfseries}
@@ -161,23 +172,23 @@
 }
 
 %% --- Title / intro / section / end ---------------------------------------
-\providecommand{\titlePageTitleX}{0cm}
-\providecommand{\titlePageTitleY}{0cm}
+\providecommand{\titlePageTitleX}{-0.5cm}
+\providecommand{\titlePageTitleY}{-0.5cm}
 
 \newcommand{\alignLeft}{\raggedright}
 \newcommand{\alignCenter}{\centering}
 \newcommand{\alignRight}{\raggedleft}
 
 %% Cover title size (override in the document if a title is very long)
-\providecommand{\hustTitleSize}{\Huge}
+\providecommand{\hustTitleSize}{\LARGE}
 
 %% Cover author heading. English by default; override per deck, e.g.
 %%     \renewcommand{\hustAuthorLabel}{Group 21}
 \providecommand{\hustAuthorLabel}{Presented by:}
-\newcommand{\hustTitleAlign}{\alignCenter}
-\newcommand{\hustSubtitleAlign}{\alignCenter}
-\newcommand{\hustAuthorAlign}{\alignCenter}
-\newcommand{\hustInstAlign}{\alignCenter}
+\newcommand{\hustTitleAlign}{\alignLeft}
+\newcommand{\hustSubtitleAlign}{\alignLeft}
+\newcommand{\hustAuthorAlign}{\alignLeft}
+\newcommand{\hustInstAlign}{\alignLeft}
 
 \newcommand{\husttitlepage}{%
 	{%
@@ -196,7 +207,7 @@
 				text width=0.85\paperwidth]
 				at (current page.center)
 				{
-					{\hustTitleAlign \hustTitleSize \bfseries \color{hustprimary} \inserttitle \par}
+					{\hustTitleAlign \hustTitleSize \bfseries \color{hustprimary} \MakeUppercase{\inserttitle} \par}
 					{\hustSubtitleAlign \Large \bfseries \color{black!80} \insertsubtitle \par}
 					\vspace{0.3cm}
 					{\hustAuthorAlign
@@ -229,11 +240,32 @@
 	}%
 }
 
-\newcommand{\hustsectionpage}[1]{%
+\newcommand{\hustsectionpage}{%
+	\if\relax\detokenize\expandafter{\insertsection}\relax
+		\PackageError{beamerthemeHUST}{%
+			\string\hustsectionpage\space must follow a section command%
+		}{%
+			Put \string\section{...}\space before \string\hustsectionpage.%
+		}%
+	\fi
 	{%
-		\setbeamertemplate{background}{\includegraphics[width=\paperwidth,height=\paperheight]{\hustbg{section}}}%
+		\setbeamertemplate{background}{%
+			\includegraphics[width=\paperwidth,height=\paperheight]{\hustbg{section}}%
+		}%
 		\begin{frame}[plain]
-			\centering \Huge \textcolor{white}{\textbf{#1}}
+			\begin{tikzpicture}[remember picture, overlay]
+				\node[
+					anchor=center,
+					text width=0.46\paperwidth,
+					inner sep=0pt,
+					align=center,
+					text=white,
+					font=\sffamily\bfseries
+				] at (current page.center) {%
+					\hyphenpenalty=10000
+					\hust@sectionTitleFont \insertsection\par
+				};
+			\end{tikzpicture}
 		\end{frame}
 	}%
 }
@@ -293,8 +325,17 @@
 	\fi
 }
 
+\newlength{\hust@frametitlewidth}
 \setbeamertemplate{frametitle}{%
 	\nointerlineskip
+	\settowidth{\hust@frametitlewidth}{%
+		\usebeamerfont{frametitle}\insertframetitle%
+	}%
+	\ifdim\hust@frametitlewidth>\dimexpr\paperwidth-0.6cm\relax
+		\PackageWarningNoLine{beamerthemeHUST}{%
+			A slide title is wider than the header band; shorten it%
+		}%
+	\fi
 	\begin{tikzpicture}[remember picture, overlay]
 		\node[anchor=west, xshift=0.3cm, yshift=-0.4cm]
 		at (current page.north west)
@@ -328,8 +369,6 @@
 
 \newcommand{\showPageNumber}{\HustShowPageNumtrue}
 \newcommand{\hidePageNumber}{\HustShowPageNumfalse}
-\newcommand{\resetPageCount}{\setcounter{framenumber}{0}}
-
 %% --- Table of contents ----------------------------------------------------
 \setbeamercolor{toc number}{fg=hustprimary}
 \setbeamercolor{toc text}{fg=black}

@@ -1,5 +1,10 @@
 # Raw slide template (keep it local; slides/ holds the adapted deck)
 beamer_template_hd/
+beamer-template-hust/
+
+# Local slide-regeneration prompt and review notes
+PROMPT-regenerate-slides.md
+audits/slides-regeneration-review.md
 
 # Python / uv artifacts
 .venv/
@@ -22,6 +27,12 @@ __pycache__/
 *.bbl
 *.blg
 *.xdv
+
+# Local codebase explanation (generated, not tracked)
+explanation.tex
+explanation.pdf
+explanation-vi.tex
+explanation-vi.pdf
 
 # Temporary slide previews and scratch verification files
 slides/preview/
